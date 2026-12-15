@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "QDM — Queen Download Manager",
+  "version": "0.2.0",
+  "description": "Send downloads to QDM (Queen Download Manager) — fast multi-connection downloader with resume.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA5d/UIiLSLaOZ02Y7abOCPoP5QOzEfPgoIrNNz1+97G6fE+Daxl43rdM3LJP7StXx7mHDTLV9V97OcMb2GG2tTzoWhQ3WaCK+FKoq5XaiI8sdShE3zjwcUUKanj7Z0nBgjOEsFwaEW8zaS5kHQ/OrPWn7I2M2L+vbT4PNzN0Af9RrbHnjzwoLjgkhJGb1dZyCMhXa6NIWk5GTvayXnShr9kuKX/EpxfVdvtsJ6VcPHFBcgIsRAK+9voOerV31+coI4WJ/8zrqX4usM/at6zlJoZo5R4uILwaeq9proJa9FQmxSS5MYKV/YgzyxOaK6VtArjePysgyvWbGLvho4PLIgQIDAQAB",
+  "minimum_chrome_version": "102",
+  "permissions": [
+    "nativeMessaging",
+    "downloads",
+    "cookies",
+    "storage",
+    "contextMenus",
+    "notifications",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "QDM — Queen Download Manager",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "48": "icons/48.png",
+      "128": "icons/128.png"
+    }
+  },
+  "options_page": "options.html",
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
+}

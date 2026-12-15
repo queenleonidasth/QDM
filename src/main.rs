@@ -1,405 +1,381 @@
-#![cfg_attr(windows, windows_subsystem = "windows")]
-mod api;
-mod bridge;
-mod clipboard;
-mod engine;
-mod platform;
-#[cfg(windows)]
-mod ui {
-    pub mod slint_ui;
+use rdm::{download, ftp, probe, state, util};
+
+use anyhow::{Context, Result, bail};
+use clap::Parser;
+use reqwest::header::{ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+#[derive(Parser, Debug)]
+#[command(
+    name = "qdm",
+    version,
+    about = "QDM (Queen Download Manager) — High-performance multi-connection download manager"
+)]
+struct Cli {
+    /// URLs to download (http/https/ftp). Multiple URLs are fetched sequentially.
+    #[arg(required = true, num_args = 1..)]
+    urls: Vec<String>,
+
+    /// Output file path (single URL only)
+    #[arg(short = 'o', long)]
+    output: Option<PathBuf>,
+
+    /// Output directory (filename derived from the server/URL)
+    #[arg(short = 'd', long)]
+    dir: Option<PathBuf>,
+
+    /// Maximum parallel connections
+    #[arg(short = 'c', long, default_value_t = 8)]
+    connections: u16,
+
+    /// Bytes per scheduled chunk (default: adaptive)
+    #[arg(long)]
+    chunk: Option<u64>,
+
+    /// Minimum file size worth splitting at all
+    #[arg(long, default_value_t = 1 << 20)]
+    min_split: u64,
+
+    /// Retries per chunk
+    #[arg(long, default_value_t = 5)]
+    retries: u32,
+
+    /// Per-read timeout in seconds
+    #[arg(long, default_value_t = 30)]
+    timeout: u64,
+
+    /// Ignore any saved resume state
+    #[arg(long)]
+    no_resume: bool,
+
+    /// HTTP User-Agent
+    #[arg(long)]
+    user_agent: Option<String>,
+
+    /// Extra request header, given as "Name: value" (repeatable)
+    #[arg(short = 'H', long = "header")]
+    headers: Vec<String>,
+
+    /// Read extra headers from a file (one "Name: value" per line); file is removed after use
+    #[arg(long)]
+    header_file: Option<PathBuf>,
+
+    /// HTTP/SOCKS proxy URL (credentials may be embedded)
+    #[arg(long)]
+    proxy: Option<String>,
+
+    /// Proxy username (with --proxy)
+    #[arg(long)]
+    proxy_user: Option<String>,
+
+    /// Proxy password (with --proxy)
+    #[arg(long)]
+    proxy_pass: Option<String>,
+
+    /// Do not draw the progress bar
+    #[arg(long)]
+    quiet: bool,
+
+    /// Accept invalid/self-signed TLS certificates
+    #[arg(long)]
+    insecure: bool,
 }
 
-use api::{AddRequest, Command, Settings, UiEvent};
-use engine::Engine;
-use serde_json::{json, Value};
-use std::{
-    io::{BufRead, Write},
-    path::PathBuf,
-};
+fn state_path(out: &Path) -> PathBuf {
+    let mut p = out.as_os_str().to_owned();
+    p.push(".rdm-state");
+    PathBuf::from(p)
+}
 
-fn main() {
-    if let Err(error) = run() {
-        eprintln!("QDM: {error}");
-        if !std::env::args().any(|a| a == "--cli") {
-            platform::error(&error);
+fn unique_path(path: PathBuf) -> PathBuf {
+    if !path.exists() {
+        return path;
+    }
+    let parent = path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_path_buf();
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("download")
+        .to_string();
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|e| format!(".{e}"))
+        .unwrap_or_default();
+    for i in 1..10_000 {
+        let cand = parent.join(format!("{stem} ({i}){ext}"));
+        if !cand.exists() {
+            return cand;
         }
-        std::process::exit(1);
     }
+    path
 }
-fn argument(args: &[String], key: &str) -> Option<PathBuf> {
-    args.windows(2)
-        .find(|pair| pair[0] == key)
-        .map(|pair| PathBuf::from(&pair[1]))
-}
-fn run() -> Result<(), String> {
-    let args: Vec<String> = std::env::args().collect();
-    if args.iter().any(|a| a == "--version") {
-        println!("QDM {}", env!("CARGO_PKG_VERSION"));
-        return Ok(());
+
+fn out_path(cli: &Cli, p: &probe::Probe, multi: bool) -> PathBuf {
+    if let Some(file) = &cli.output {
+        return file.clone();
     }
-    let cli = args.iter().any(|a| a == "--cli");
-    let data = argument(&args, "--data-dir").unwrap_or_else(platform::data_dir);
-    let downloads = argument(&args, "--download-dir").unwrap_or_else(platform::download_dir);
-    if !data.is_absolute() || !downloads.is_absolute() {
-        return Err("Data and download directories must be absolute paths.".into());
-    }
-    #[cfg(windows)]
-    let _instance = match platform::SingleInstance::acquire(&data, !cli)? {
-        Some(v) => v,
-        None => return Ok(()),
+    let name = util::filename_for(p);
+    let path = match &cli.dir {
+        Some(dir) => dir.join(name),
+        None => PathBuf::from(name),
     };
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .max_blocking_threads(4)
-        .thread_name("qdm-worker")
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let first_run = !data.join("state-v3.sqlite3").exists() && !data.join("state-v2.json").exists();
-    let engine = runtime.block_on(Engine::open(data.clone(), downloads))?;
-    if first_run {
-        runtime.block_on(migrate_settings(&engine, &data))?;
+    if multi { unique_path(path) } else { path }
+}
+
+fn out_for_url(cli: &Cli, url: &str, multi: bool) -> PathBuf {
+    if let Some(file) = &cli.output {
+        return file.clone();
     }
-    if cli {
-        let server = if args.iter().any(|a| a == "--bridge") {
-            Some(runtime.block_on(bridge::start(engine.clone(), &data))?)
-        } else {
-            None
-        };
-        return run_cli(runtime, engine, server);
-    }
-    #[cfg(not(windows))]
-    {
-        runtime.block_on(engine.shutdown())?;
-        return Err(
-            "The native desktop interface requires Windows. Use --cli for command-line operation."
-                .into(),
+    let name = util::url_filename(url);
+    let path = match &cli.dir {
+        Some(dir) => dir.join(name),
+        None => PathBuf::from(name),
+    };
+    if multi { unique_path(path) } else { path }
+}
+
+fn base_headers(cli: &Cli) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
+    headers.insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    for raw in &cli.headers {
+        let (k, v) = raw
+            .split_once(':')
+            .with_context(|| format!("header must be \"Name: value\", got {raw:?}"))?;
+        headers.append(
+            HeaderName::from_bytes(k.trim().as_bytes())
+                .with_context(|| format!("invalid header name {k:?}"))?,
+            HeaderValue::from_str(v.trim())
+                .with_context(|| format!("invalid header value {v:?}"))?,
         );
     }
-    #[cfg(windows)]
-    {
-        let (commands_tx, commands_rx) = std::sync::mpsc::channel();
-        let (events_tx, events_rx) = std::sync::mpsc::channel();
-        let bridge = runtime.block_on(bridge::start(engine.clone(), &data));
-        let integration = match bridge {
-            Ok(v) => Some(v),
-            Err(e) => {
-                let _ = events_tx.send(UiEvent::Notice(format!(
-                    "Browser connection unavailable: {e}"
-                )));
-                None
+    if let Some(path) = &cli.header_file {
+        let data = std::fs::read_to_string(path)
+            .with_context(|| format!("read header file {}", path.display()))?;
+        for line in data.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
             }
-        };
-        // Subscribe before the baseline snapshot so transitions during startup cannot be lost.
-        let mut updates = engine.subscribe();
-        let initial_snapshot = engine.snapshot();
-        let initial_revision = initial_snapshot.revision;
-        let _ = events_tx.send(UiEvent::State(initial_snapshot));
-        let initial_warning = engine.warning();
-        if let Some(warning) = initial_warning.as_ref() {
-            let _ = events_tx.send(UiEvent::Notice(warning.clone()));
-        }
-        let relay_tx = events_tx.clone();
-        let relay_engine = engine.clone();
-        runtime.spawn(async move {
-            let mut previous_warning = initial_warning;
-            let mut last_revision = initial_revision;
-            loop {
-                match updates.recv().await {
-                    Ok(s) => {
-                        if s.revision <= last_revision { continue; }
-                        last_revision = s.revision;
-                        if relay_tx.send(UiEvent::State(s)).is_err() {
-                            break;
-                        }
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        let snapshot = relay_engine.snapshot();
-                        if snapshot.revision <= last_revision { continue; }
-                        last_revision = snapshot.revision;
-                        if relay_tx
-                            .send(UiEvent::State(snapshot))
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
-                }
-                let warning = relay_engine.warning();
-                if warning != previous_warning {
-                    if let Some(value) = warning.as_ref() {
-                        let _ = relay_tx.send(UiEvent::Notice(value.clone()));
-                    }
-                    previous_warning = warning;
-                }
-            }
-        });
-        let worker = std::thread::spawn(move || {
-            while let Ok(command) = commands_rx.recv() {
-                if matches!(command, Command::Quit) {
-                    break;
-                }
-                let result = runtime.block_on(dispatch(&engine, command, &integration));
-                match result {
-                    Ok(Some(event)) => {
-                        let _ = events_tx.send(event);
-                    }
-                    Ok(None) => {}
-                    Err(e) => {
-                        let _ = events_tx.send(UiEvent::Error(e));
-                    }
-                }
-            }
-            if let Some(server) = integration {
-                server.close();
-            }
-            if let Err(e) = runtime.block_on(engine.shutdown()) {
-                eprintln!("QDM shutdown: {e}");
-            }
-        });
-        let start_hidden = args.iter().any(|a| a == "--startup-minimized" || a == "--silent");
-        let result = ui::slint_ui::run(commands_tx.clone(), events_rx, &data, start_hidden);
-        let _ = commands_tx.send(Command::Quit);
-        worker
-            .join()
-            .map_err(|_| "QDM background worker stopped unexpectedly".to_string())?;
-        result
-    }
-}
-
-async fn migrate_settings(engine: &Engine, data: &std::path::Path) -> Result<(), String> {
-    let Ok(bytes) = std::fs::read(data.join("downloads.json")) else {
-        return Ok(());
-    };
-    let Ok(legacy) = serde_json::from_slice::<Value>(&bytes) else {
-        return Ok(());
-    };
-    let mut settings = engine.snapshot().settings;
-    if let Some(old) = legacy.get("settings") {
-        if let Some(folder) = old
-            .get("downloadDir")
-            .and_then(Value::as_str)
-            .filter(|p| std::path::Path::new(p).is_absolute())
-        {
-            settings.download_dir = folder.into();
-        }
-        if let Some(v) = old.get("maxConcurrent").and_then(Value::as_u64) {
-            settings.max_concurrent = v.clamp(1, 8) as u8;
-        }
-        if let Some(v) = old.get("speedLimitKBps").and_then(Value::as_u64) {
-            settings.speed_limit_kib = v;
-        }
-        if let Some(v) = old.get("closeToTray").and_then(Value::as_bool) {
-            settings.close_to_tray = v;
-        }
-    }
-    // The old file and its partial files are kept intact. New downloads use state-v2.json.
-    engine.update_settings(settings).await
-}
-
-fn run_cli(
-    runtime: tokio::runtime::Runtime,
-    engine: Engine,
-    server: Option<bridge::Bridge>,
-) -> Result<(), String> {
-    let stdin = std::io::stdin();
-    let mut output = std::io::BufWriter::new(std::io::stdout());
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|e| e.to_string())?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let parsed = serde_json::from_str::<Value>(&line);
-        let id = parsed
-            .as_ref()
-            .ok()
-            .and_then(|v| v.get("id"))
-            .cloned()
-            .unwrap_or(Value::Null);
-        let is_shutdown = parsed
-            .as_ref()
-            .ok()
-            .and_then(|v| v.get("op"))
-            .and_then(Value::as_str)
-            == Some("shutdown");
-        let response = match parsed {
-            Ok(request) => match runtime.block_on(cli_request(&engine, request, server.as_ref())) {
-                Ok(value) => json!({"id":id,"ok":true,"result":value}),
-                Err(error) => json!({"id":id,"ok":false,"error":error}),
-            },
-            Err(e) => json!({"id":id,"ok":false,"error":e.to_string()}),
-        };
-        serde_json::to_writer(&mut output, &response).map_err(|e| e.to_string())?;
-        output
-            .write_all(b"\n")
-            .and_then(|_| output.flush())
-            .map_err(|e| e.to_string())?;
-        if is_shutdown {
-            return Ok(());
-        }
-    }
-    runtime.block_on(engine.shutdown())
-}
-async fn cli_request(
-    engine: &Engine,
-    r: Value,
-    server: Option<&bridge::Bridge>,
-) -> Result<Value, String> {
-    let task = || {
-        r.get("task_id")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "task_id is required".to_string())
-    };
-    match r.get("op").and_then(Value::as_str).unwrap_or("") {
-        "integration" => {
-            let b = server
-                .ok_or("Start QDM with --bridge to enable browser integration in CLI mode")?;
-            Ok(json!({"port":b.port,"token":b.token}))
-        }
-        "snapshot" => serde_json::to_value(engine.snapshot()).map_err(|e| e.to_string()),
-        "add" => {
-            let request: AddRequest =
-                serde_json::from_value(r.get("request").cloned().unwrap_or(Value::Null))
-                    .map_err(|e| e.to_string())?;
-            Ok(json!(engine.add(request).await?))
-        }
-        "settings" => {
-            let mut value =
-                serde_json::to_value(engine.snapshot().settings).map_err(|e| e.to_string())?;
-            let patch = r
-                .get("settings")
-                .and_then(Value::as_object)
-                .ok_or("settings must be an object")?;
-            for (key, v) in patch {
-                value[key] = v.clone();
-            }
-            let settings: Settings = serde_json::from_value(value).map_err(|e| e.to_string())?;
-            engine.update_settings(settings).await?;
-            Ok(json!(engine.snapshot().settings))
-        }
-        "queue_pause" => {
-            let queue = r.get("queue").and_then(Value::as_str).ok_or("queue is required")?;
-            let paused = r.get("paused").and_then(Value::as_bool).unwrap_or(true);
-            engine.set_queue_paused(queue, paused).await?;
-            Ok(Value::Null)
-        }
-        "download_limits" => {
-            let queue = r.get("queue").and_then(Value::as_str).ok_or("queue is required")?;
-            let speed_limit_kib = r.get("speed_limit_kib").and_then(Value::as_u64).ok_or("speed_limit_kib must be a non-negative integer")?;
-            engine.update_download_limits(task()?, queue, speed_limit_kib).await?;
-            Ok(Value::Null)
-        }
-        "pause" => {
-            engine.pause(task()?).await?;
-            Ok(Value::Null)
-        }
-        "resume" => {
-            engine.resume(task()?).await?;
-            Ok(Value::Null)
-        }
-        "pause_all" => {
-            engine.pause_all().await?;
-            Ok(Value::Null)
-        }
-        "resume_all" => {
-            engine.resume_all().await?;
-            Ok(Value::Null)
-        }
-        "remove" => {
-            engine.remove(task()?).await?;
-            Ok(Value::Null)
-        }
-        "replace_url" => {
-            engine
-                .replace_url(
-                    task()?,
-                    r.get("url")
-                        .and_then(Value::as_str)
-                        .ok_or("url is required")?,
-                )
-                .await?;
-            Ok(Value::Null)
-        }
-        "shutdown" => {
-            engine.shutdown().await?;
-            Ok(Value::Null)
-        }
-        _ => Err("Unknown operation".into()),
-    }
-}
-
-#[cfg(windows)]
-async fn dispatch(
-    engine: &Engine,
-    command: Command,
-    integration: &Option<bridge::Bridge>,
-) -> Result<Option<UiEvent>, String> {
-    match command {
-        Command::Add(r) => {
-            engine.add(r).await?;
-        }
-        Command::UpdateDownloadLimits { id, queue, speed_limit_kib } => {
-            engine.update_download_limits(&id, &queue, speed_limit_kib).await?;
-        }
-        Command::Pause(id) => engine.pause(&id).await?,
-        Command::Resume(id) => engine.resume(&id).await?,
-        Command::Remove(id) => engine.remove(&id).await?,
-        Command::RemoveWithFile(id) => {
-            if let Some(message) = engine.remove_with_file(&id).await? {
-                return Ok(Some(UiEvent::Notice(message.to_owned())));
-            }
-        },
-        Command::ReplaceUrl { id, url } => {
-            engine.replace_url(&id, &url).await?;
-            engine.resume(&id).await?;
-        }
-        Command::UpdateSettings(s) => engine.update_settings(s).await?,
-        Command::SetQueuePaused { name, paused } => engine.set_queue_paused(&name, paused).await?,
-        Command::PauseAll => engine.pause_all().await?,
-        Command::ResumeAll => engine.resume_all().await?,
-        Command::OpenFile(id) => {
-            let t = engine
-                .snapshot()
-                .downloads
-                .into_iter()
-                .find(|t| t.id == id)
-                .ok_or("Download not found")?;
-            if t.status != "completed" {
-                return Err("The download has not completed.".into());
-            }
-            let path = platform::existing_download_path(
-                t.file_path.as_deref(), &t.directory, &t.filename,
-            ).ok_or("The downloaded file is unavailable")?;
-            platform::open(&path.to_string_lossy())?;
-        }
-        Command::RevealFile(id) => {
-            let t = engine
-                .snapshot()
-                .downloads
-                .into_iter()
-                .find(|t| t.id == id)
-                .ok_or("Download not found")?;
-            let output = platform::existing_download_path(
-                t.file_path.as_deref(), &t.directory, &t.filename,
+            let (k, v) = line
+                .split_once(':')
+                .with_context(|| format!("header file line must be \"Name: value\": {line:?}"))?;
+            headers.append(
+                HeaderName::from_bytes(k.trim().as_bytes())
+                    .with_context(|| format!("invalid header name {k:?}"))?,
+                HeaderValue::from_str(v.trim())
+                    .with_context(|| format!("invalid header value {v:?}"))?,
             );
-            let path = output.as_deref().or_else(|| t.file_path.as_deref().map(std::path::Path::new))
-                .unwrap_or_else(|| std::path::Path::new(&t.directory));
-            platform::reveal(&path.to_string_lossy())?;
         }
-        Command::OpenDownloadFolder => platform::open(&engine.snapshot().settings.download_dir)?,
-        Command::ShowIntegration => {
-            let b = integration
-                .as_ref()
-                .ok_or("The browser bridge is unavailable.")?;
-            return Ok(Some(UiEvent::Integration {
-                port: b.port,
-                token: b.token.clone(),
-                extension_path: platform::extension_dir().display().to_string(),
-            }));
-        }
-        Command::Quit => {}
+        // The file may contain cookies; do not leave it behind.
+        let _ = std::fs::remove_file(path);
     }
-    Ok(None)
+    Ok(headers)
 }
 
+fn add_auth(url: &str, headers: &mut HeaderMap) -> Result<()> {
+    let u = url::Url::parse(url).with_context(|| format!("invalid url {url}"))?;
+    if !u.username().is_empty() {
+        use base64::Engine as _;
+        let pair = format!("{}:{}", u.username(), u.password().unwrap_or(""));
+        let token = base64::engine::general_purpose::STANDARD.encode(pair);
+        headers.append(
+            AUTHORIZATION,
+            HeaderValue::from_str(&format!("Basic {token}"))?,
+        );
+    }
+    Ok(())
+}
+
+fn make_client(cli: &Cli, headers: &HeaderMap, http1: bool) -> Result<reqwest::Client> {
+    let mut b = reqwest::Client::builder()
+        // Per-operation timeouts: a total request timeout would kill a large
+        // range on a slow link, while read_timeout catches genuinely stalled bodies.
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(cli.timeout))
+        .tcp_nodelay(true)
+        .pool_idle_timeout(Duration::from_secs(60))
+        // Keep Set-Cookie from the probe/redirect and resend it on range requests.
+        .cookie_store(true)
+        .danger_accept_invalid_certs(cli.insecure)
+        .user_agent(
+            cli.user_agent.clone().unwrap_or_else(|| {
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36".to_string()
+            }),
+        )
+        .default_headers(headers.clone())
+        .pool_max_idle_per_host(cli.connections as usize + 4);
+    if http1 {
+        // Bulk data plane: independent HTTP/1.1 connections avoid HTTP/2's
+        // single shared congestion window and server stream caps.
+        b = b.http1_only();
+    }
+    if let Some(proxy) = &cli.proxy {
+        let mut p = reqwest::Proxy::all(proxy.as_str())
+            .with_context(|| format!("invalid proxy {proxy}"))?;
+        if let Some(user) = &cli.proxy_user {
+            p = p.basic_auth(user.as_str(), cli.proxy_pass.as_deref().unwrap_or(""));
+        }
+        b = b.proxy(p);
+    }
+    b.build().context("build HTTP client")
+}
+
+async fn download_one(cli: &Cli, base: &HeaderMap, url: &str, multi: bool) -> Result<()> {
+    let scheme = url::Url::parse(url)
+        .ok()
+        .map(|u| u.scheme().to_string())
+        .unwrap_or_default();
+
+    let mut headers = base.clone();
+    add_auth(url, &mut headers)?;
+
+    if scheme == "ftp" {
+        let out = out_for_url(cli, url, multi);
+        println!("URL      : {url}");
+        println!("File     : {}", out.display());
+        println!("Mode     : ftp");
+        ftp::download(url, &out, cli.quiet).await?;
+        println!("Done.");
+        return Ok(());
+    }
+    if scheme != "http" && scheme != "https" {
+        bail!("unsupported URL scheme {scheme:?} (supported: http, https, ftp)");
+    }
+
+    let data = make_client(cli, &headers, true)?;
+    let alt = make_client(cli, &headers, false)?;
+
+    // Prefer HTTP/1.1; fall back to a negotiating client for h2-only hosts.
+    let (client, p) = match probe::probe(&data, url).await {
+        Ok(p) => (data, p),
+        Err(e) => {
+            eprintln!("HTTP/1.1 probe failed: {e}");
+            eprintln!("retrying with HTTP/2 negotiation...");
+            let p = probe::probe(&alt, url).await?;
+            (alt, p)
+        }
+    };
+
+    let out = out_path(cli, &p, multi);
+
+    println!("URL      : {}", p.url);
+    println!("File     : {}", out.display());
+    println!(
+        "Size     : {}",
+        if p.total > 0 {
+            util::human(p.total)
+        } else {
+            "unknown".to_string()
+        }
+    );
+    println!("Ranges   : {}", if p.accepts_ranges { "yes" } else { "no" });
+    if let Some(et) = &p.etag {
+        println!("ETag     : {et}");
+    }
+    if let Some(lm) = &p.last_modified {
+        println!("Modified : {lm}");
+    }
+    if let Some(ct) = &p.content_type {
+        println!("Type     : {ct}");
+    }
+
+    if p.total == 0 || !p.accepts_ranges || p.total <= cli.min_split {
+        println!("Mode     : single connection");
+        download::single(&client, &p, &out).await?;
+        println!("Done.");
+        return Ok(());
+    }
+
+    let chunk = cli.chunk.unwrap_or(0);
+    if chunk > 0 {
+        println!(
+            "Mode     : segmented ({} connections, {} chunks)",
+            cli.connections,
+            util::human(chunk)
+        );
+    } else {
+        println!(
+            "Mode     : segmented ({} connections, dynamic work-stealing)",
+            cli.connections
+        );
+    }
+
+    let opts = download::Options {
+        connections: cli.connections as usize,
+        chunk,
+        min_split: cli.min_split,
+        retries: cli.retries,
+    };
+
+    let existing = if cli.no_resume {
+        None
+    } else {
+        state::load(&state_path(&out)).ok().flatten()
+    }
+    .filter(|s| state::matches(s, &p));
+    if existing.is_some() {
+        println!("Resume   : yes");
+    }
+
+    let started = std::time::Instant::now();
+    download::segmented(&client, &p, &out, existing, opts, cli.quiet).await?;
+    let secs = started.elapsed().as_secs_f64();
+    let rate = if secs > 0.0 {
+        (p.total as f64 / secs) as u64
+    } else {
+        0
+    };
+    println!("Done in {secs:.1}s ({}/s)", util::human(rate));
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let cli = Cli::parse();
+    if cli.connections == 0 {
+        bail!("--connections must be at least 1");
+    }
+    if cli.urls.len() > 1 && cli.output.is_some() {
+        bail!("--output can only be used with a single URL");
+    }
+    if cli.proxy_user.is_some() && cli.proxy.is_none() {
+        bail!("--proxy-user requires --proxy");
+    }
+    if let Some(dir) = &cli.dir {
+        std::fs::create_dir_all(dir)
+            .with_context(|| format!("create output directory {}", dir.display()))?;
+    }
+    if let Some(file) = &cli.output
+        && let Some(parent) = file.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("create output directory {}", parent.display()))?;
+    }
+
+    let base = base_headers(&cli)?;
+    let multi = cli.urls.len() > 1;
+    let mut failed = 0usize;
+    for (i, url) in cli.urls.iter().enumerate() {
+        if multi {
+            println!("=== [{}/{}] {url}", i + 1, cli.urls.len());
+        }
+        if let Err(e) = download_one(&cli, &base, url, multi).await {
+            failed += 1;
+            eprintln!("ERROR: {url}: {e:#}");
+        }
+        if multi {
+            println!();
+        }
+    }
+    if failed > 0 {
+        bail!("{failed} of {} downloads failed", cli.urls.len());
+    }
+    Ok(())
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QDM — Queen Download Manager</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect width="24" height="24" rx="6" fill="url(#g)"/>
+          <path d="M12 5.2v8.2M8.4 10.6L12 14.2l3.6-3.6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="6" y="17.2" width="5.2" height="2" rx="1" fill="#fff"/>
+          <rect x="12.4" y="17.2" width="3.2" height="2" rx="1" fill="#fff" opacity="0.88"/>
+          <rect x="16.8" y="17.2" width="1.8" height="2" rx="0.9" fill="#fff" opacity="0.72"/>
+          <defs>
+            <linearGradient id="g" x1="0" y1="0" x2="0" y2="24" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#3B82F6"/>
+              <stop offset="1" stop-color="#1D4ED8"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <h1>QDM</h1>
+          <p id="conn-sub">Queen Download Manager</p>
+        </div>
+      </div>
+      <span class="conn-pill" id="conn-pill"><span class="dot" id="conn-dot"></span><span id="conn-lbl">...</span></span>
+    </header>
+
+    <div class="url-row">
+      <input id="url" type="url" placeholder="Paste URL to download..." spellcheck="false" />
+      <button id="go" class="primary">Download</button>
+    </div>
+
+    <div id="status" class="status"></div>
+
+    <label class="toggle-card">
+      <div class="toggle-copy">
+        <strong>Auto-catch downloads</strong>
+        <span>Send Chrome downloads straight to QDM</span>
+      </div>
+      <input id="intercept" type="checkbox" class="switch" />
+    </label>
+
+    <div id="recent-wrap" class="recent-wrap hidden">
+      <div class="recent-head">Recent in QDM</div>
+      <div id="recent-list" class="recent-list"></div>
+    </div>
+
+    <footer>
+      <button id="open-app" class="ghost-btn">Open QDM</button>
+      <a href="#" id="options">Settings</a>
+    </footer>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

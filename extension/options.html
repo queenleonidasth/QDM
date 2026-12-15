@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>QDM Settings</title>
+    <link rel="stylesheet" href="popup.css" />
+    <style>
+      body { width: auto; max-width: 620px; margin: 28px auto; }
+      h2 { font-size: 14px; margin: 22px 0 8px; }
+      section { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+      .row { margin-top: 10px; }
+      .actions { display: flex; gap: 8px; }
+      .actions button { width: auto; margin-top: 0; padding: 7px 14px; }
+      code { background: rgba(127,127,127,.12); padding: 1px 5px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img src="icons/48.png" alt="" />
+      <div>
+        <h1>QDM Settings</h1>
+        <p id="hostline">Queen Download Manager</p>
+      </div>
+    </header>
+
+    <section>
+      <h2>Download folder</h2>
+      <input id="dir" type="text" spellcheck="false" placeholder="C:\Users\you\Downloads\QDM" />
+      <div class="actions" style="margin-top: 10px">
+        <button id="saveDir" class="primary">Save folder</button>
+        <button id="ping">Test host</button>
+      </div>
+      <div id="dirstatus" class="status"></div>
+    </section>
+
+    <section>
+      <h2>Behaviour</h2>
+      <label class="row">
+        <input id="intercept" type="checkbox" />
+        Send browser downloads to QDM (cancels the browser download)
+      </label>
+      <label class="row">
+        <input id="sendCookies" type="checkbox" />
+        Forward cookies (needed for logged-in downloads)
+      </label>
+      <label class="row">
+        <input id="sendReferer" type="checkbox" />
+        Forward the page URL as Referer
+      </label>
+      <div class="actions" style="margin-top: 12px">
+        <button id="saveSettings" class="primary">Save settings</button>
+      </div>
+      <div id="setstatus" class="status"></div>
+    </section>
+
+    <section>
+      <h2>Install notes</h2>
+      <p class="note">
+        This is an unpacked extension. Keep Developer mode on in
+        <code>chrome://extensions</code> (or <code>edge://extensions</code>) so it stays enabled.
+        If the native host is missing, run <code>installer\install.ps1</code>.
+      </p>
+    </section>
+
+    <script src="options.js"></script>
+  </body>
+</html>

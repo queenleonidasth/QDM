@@ -1,46 +1,53 @@
 [package]
-name = "qdm"
-version = "0.4.6"
-edition = "2021"
-description = "QUEEN Download Manager — native Windows download manager"
-build = "build.rs"
+name = "rdm"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.92"
+autobins = false
+description = "QDM (Queen Download Manager) — high-performance multi-connection download manager"
+
+[lib]
+name = "rdm"
+path = "src/lib.rs"
 
 [[bin]]
-name = "QDM"
+name = "qdm"
 path = "src/main.rs"
 
 [[bin]]
-name = "QDMHost"
-path = "src/bin/qdm_host.rs"
+name = "qdm-host"
+path = "src/bin/rdm_host.rs"
+
+[[bin]]
+name = "qdm-gui"
+path = "src/bin/rdm_gui.rs"
+
+[[bin]]
+name = "rdm"
+path = "src/main.rs"
 
 [dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util", "net", "signal"] }
-reqwest = { version = "=0.12.28", default-features = false, features = ["stream", "native-tls", "http2", "gzip", "brotli", "deflate", "system-proxy"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-uuid = { version = "1", features = ["v4", "serde"] }
-sha2 = "0.10"
-futures-util = "0.3"
-httpdate = "1"
-url = "2"
-rusqlite = { version = "0.37", features = ["bundled"] }
+anyhow = "1.0.105"
+base64 = "0.23.1"
+clap = { version = "4.6.10", features = ["derive"] }
+futures-util = "0.3.34"
+indicatif = "0.18.6"
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "stream", "charset", "cookies", "system-proxy"] }
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+suppaftp = { version = "6.3.0", default-features = false }
+tao = "0.38.0"
+tokio = { version = "1.54.1", features = ["full"] }
+tray-icon = "0.28.0"
+url = "2.5.9"
+wry = "0.58.2"
 
 [target.'cfg(windows)'.dependencies]
-slint = { version = "=1.18.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "accessibility", "system-tray", "raw-window-handle-06", "compat-1-18"] }
-raw-window-handle = "0.6"
-windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_Shell_Common", "Win32_UI_Input_KeyboardAndMouse", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Console"] }
-
-[target.'cfg(windows)'.build-dependencies]
-slint-build = "=1.18.1"
-
-[patch.crates-io]
-# Backport Slint PR #13568 (08a297b): repaint Windows-invalidated areas.
-i-slint-backend-winit = { path = "vendor/i-slint-backend-winit-1.18.1" }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 opt-level = 3
 lto = "thin"
 codegen-units = 1
-strip = "symbols"
-panic = "unwind"
-
+panic = "abort"

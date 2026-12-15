@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <title>QDM Widget</title>
+  <style>
+    :root,
+    html[data-theme="dark"] {
+      --pill-bg: rgba(25, 25, 27, 0.96);
+      --pill-bg-hover: rgba(34, 33, 35, 0.99);
+      --pill-border: rgba(201, 172, 125, 0.24);
+      --pill-border-hover: rgba(219, 193, 153, 0.5);
+      --pill-rim: inset 0 1px 0 rgba(242, 223, 192, 0.08);
+      --text-main: #ECE8E2;
+      --text-sub: #928E87;
+      --track: #363638;
+      --accent: #C9AC7D;
+      --green: #9BB8A2;
+      --amber: #D3AB79;
+      --red: #DC9296;
+      --btn-bg: rgba(255, 255, 255, 0.07);
+      --btn-hover: rgba(201, 172, 125, 0.18);
+      --btn-danger-hover: rgba(220, 146, 150, 0.22);
+      --pager-bg: rgba(201, 172, 125, 0.14);
+      --pager-hover: rgba(201, 172, 125, 0.26);
+    }
+
+    html[data-theme="light"] {
+      --pill-bg: rgba(248, 246, 241, 0.97);
+      --pill-bg-hover: rgba(255, 255, 255, 0.99);
+      --pill-border: rgba(154, 123, 72, 0.22);
+      --pill-border-hover: rgba(154, 123, 72, 0.45);
+      --pill-rim: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      --text-main: #1F1D1A;
+      --text-sub: #68635B;
+      --track: #E5E0D6;
+      --accent: #9A7B48;
+      --green: #2E6B42;
+      --amber: #946525;
+      --red: #A83E46;
+      --btn-bg: rgba(31, 29, 26, 0.06);
+      --btn-hover: rgba(154, 123, 72, 0.16);
+      --btn-danger-hover: rgba(168, 62, 70, 0.14);
+      --pager-bg: rgba(154, 123, 72, 0.12);
+      --pager-hover: rgba(154, 123, 72, 0.22);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      font: 12px/1.25 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 4px 5px;
+    }
+
+    html[data-dock="left"] .stage {
+      justify-content: flex-start;
+    }
+
+    .pill {
+      position: relative;
+      width: var(--pill-w, 100%);
+      max-width: 100%;
+      height: 38px;
+      padding: 0 7px;
+      border-radius: 10.5px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      box-shadow: var(--pill-rim), 0 4px 12px rgba(0, 0, 0, 0.24);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      overflow: hidden;
+      opacity: 0;
+      transform: translate3d(0, 14px, 0) scale(0.96);
+      will-change: transform, opacity, width;
+      transition:
+        width 260ms cubic-bezier(0.22, 1.24, 0.36, 1),
+        opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 360ms cubic-bezier(0.22, 1.32, 0.36, 1),
+        background-color 140ms ease,
+        border-color 180ms ease;
+    }
+
+    .pill.show {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    .pill.leaving {
+      opacity: 0;
+      transform: translate3d(0, 16px, 0) scale(0.94);
+      pointer-events: none;
+      transition:
+        opacity 260ms cubic-bezier(0.4, 0, 1, 1),
+        transform 300ms cubic-bezier(0.4, 0, 1, 1);
+    }
+
+    .pill.show:hover {
+      background: var(--pill-bg-hover);
+      border-color: var(--pill-border-hover);
+    }
+
+    .pill.state-paused { border-color: rgba(245, 158, 11, 0.46); }
+    .pill.state-done   { border-color: rgba(34, 197, 94, 0.5); }
+    .pill.state-failed { border-color: rgba(239, 68, 68, 0.5); }
+
+    /* Animated Icon Tile */
+    .badge {
+      position: relative;
+      width: 24px;
+      height: 24px;
+      border-radius: 6.5px;
+      background: linear-gradient(135deg, #F2DFC0 0%, #C3A477 55%, #9C8058 100%);
+      color: #201A12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 200ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .pill.state-paused .badge { background: #352C23; color: #D3AB79; }
+    .pill.state-done   .badge { background: #2C3930; color: #9BB8A2; }
+    .pill.state-failed .badge { background: #38272A; color: #DC9296; }
+
+    .pill.state-active .badge::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 9px;
+      border: 1.5px solid rgba(201, 172, 125, 0.45);
+      will-change: transform, opacity;
+      animation: ring-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      pointer-events: none;
+    }
+
+    @keyframes ring-pulse {
+      0%   { opacity: 0.7; transform: scale(0.94); }
+      75%  { opacity: 0;   transform: scale(1.22); }
+      100% { opacity: 0;   transform: scale(1.22); }
+    }
+
+    .arrow-anim {
+      will-change: transform;
+      animation: arrow-bob 1.2s ease-in-out infinite;
+    }
+    @keyframes arrow-bob {
+      0%, 100% { transform: translate3d(0, -1px, 0); }
+      50%      { transform: translate3d(0, 1.4px, 0); }
+    }
+
+    .check-draw path {
+      stroke-dasharray: 28;
+      stroke-dashoffset: 28;
+      animation: draw-check 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes draw-check { to { stroke-dashoffset: 0; } }
+
+    /* Center info + single GPU-composited progress bar */
+    .mid {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      will-change: transform, opacity;
+    }
+
+    .top-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+    }
+
+    .name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .pager {
+      appearance: none;
+      border: 0;
+      font: inherit;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 5px;
+      border-radius: 4.5px;
+      background: var(--pager-bg);
+      color: var(--text-sub);
+      flex-shrink: 0;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: background-color 120ms ease, color 120ms ease, transform 100ms ease;
+    }
+
+    .pager:hover {
+      background: var(--pager-hover);
+      color: var(--text-main);
+    }
+
+    .pager.is-pressed {
+      transform: scale(0.9);
+    }
+
+    .name {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pct {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-sub);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .track {
+      position: relative;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--track);
+      overflow: hidden;
+    }
+
+    /* GPU-composited scaleX progress bar: zero layout reflows */
+    .bar-fill {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #9C8058 0%, #C9AC7D 60%, #F2DFC0 100%);
+      transform-origin: left center;
+      transform: scaleX(0);
+      will-change: transform;
+      transition: transform 135ms linear, background 200ms ease;
+    }
+
+    .pill.state-paused .bar-fill {
+      background: #A09D98;
+    }
+
+    .pill.state-done .bar-fill {
+      background: #9BB8A2;
+    }
+
+    .pill.state-failed .bar-fill {
+      background: #DC9296;
+    }
+
+    .pill.state-active .track::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+      transform: translate3d(-100%, 0, 0);
+      will-change: transform;
+      animation: sheen 1.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes sheen {
+      0%   { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(120%, 0, 0); }
+    }
+
+    .track.indet::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 38%;
+      border-radius: 99px;
+      background: var(--accent);
+      will-change: transform;
+      animation: indet 1.1s ease-in-out infinite;
+    }
+
+    @keyframes indet {
+      0%   { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(300%, 0, 0); }
+    }
+
+    /* Fixed-width speed column keeps action buttons pixel-locked (never shifts mid-click!) */
+    .right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .speed-col {
+      width: 58px;
+      flex-shrink: 0;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
+
+    .speed-val {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pill.state-paused .speed-val { color: var(--amber); }
+    .pill.state-done   .speed-val { color: var(--green); }
+    .pill.state-failed .speed-val { color: var(--red); }
+
+    .speed-eta {
+      font-size: 9.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6.5px;
+      background: var(--btn-bg);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition:
+        background-color 120ms ease,
+        color 120ms ease,
+        transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .mini-btn:hover { background: var(--btn-hover); }
+    .mini-btn.is-pressed { transform: scale(0.86); }
+
+    .mini-btn.primary {
+      background: rgba(201, 172, 125, 0.22);
+      color: #E0C497;
+    }
+    html[data-theme="light"] .mini-btn.primary {
+      background: rgba(154, 123, 72, 0.16);
+      color: #8E6E3B;
+    }
+    .mini-btn.primary:hover {
+      background: var(--accent);
+      color: #201A12;
+    }
+
+    .mini-btn.danger:hover {
+      background: var(--btn-danger-hover);
+      color: var(--red);
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="pill" id="pill" title="Click to open QDM · Scroll to switch transfers">
+      <div class="badge" id="badge">
+        <svg id="ico-dl" class="arrow-anim" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5"/><line x1="5" y1="20" x2="19" y2="20"/></svg>
+        <svg id="ico-pause" class="hidden" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        <svg id="ico-done" class="check-draw hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>
+        <svg id="ico-fail" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="7" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+
+      <div class="mid" id="mid">
+        <div class="top-line">
+          <div class="name-wrap">
+            <button type="button" class="pager hidden" id="w-pager" title="Click or scroll to switch transfer">1/2</button>
+            <span class="name" id="w-name">QDM</span>
+          </div>
+          <span class="pct" id="w-pct"></span>
+        </div>
+        <div class="track" id="w-track"><div class="bar-fill" id="w-fill"></div></div>
+      </div>
+
+      <div class="right">
+        <div class="speed-col" id="speed-col">
+          <div class="speed-val" id="w-speed">0 B/s</div>
+          <div class="speed-eta" id="w-eta">Starting</div>
+        </div>
+        <div class="actions">
+          <!-- Active: Pause -->
+          <button type="button" class="mini-btn" id="btn-pause" title="Pause">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+          <!-- Paused: Resume + Cancel -->
+          <button type="button" class="mini-btn primary hidden" id="btn-resume" title="Resume Download">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </button>
+          <button type="button" class="mini-btn danger hidden" id="btn-cancel" title="Cancel &amp; Delete Partial File">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+          <!-- Completed: Open File + Open Folder + Dismiss -->
+          <button type="button" class="mini-btn primary hidden" id="btn-open-file" title="Open File">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </button>
+          <button type="button" class="mini-btn hidden" id="btn-open-folder" title="Show in Explorer">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button type="button" class="mini-btn hidden" id="btn-dismiss" title="Dismiss">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+      const UNITS = ["B", "KB", "MB", "GB", "TB"];
+      function human(n) {
+        if (!n || n <= 0) return "0 B";
+        let f = n, i = 0;
+        while (f >= 1024 && i < UNITS.length - 1) { f /= 1024; i++; }
+        return i === 0 ? `${Math.round(f)} B` : `${f.toFixed(f >= 100 ? 0 : 1)} ${UNITS[i]}`;
+      }
+      function etaStr(s) {
+        if (s === null || s === undefined) return "Working";
+        if (s < 1) return "<1s";
+        const m = Math.floor(s / 60), r = Math.floor(s % 60);
+        return m > 0 ? `${m}m ${r}s` : `${r}s left`;
+      }
+
+      const pill = document.getElementById("pill");
+      const mid = document.getElementById("mid");
+      const speedCol = document.getElementById("speed-col");
+      const icoDl = document.getElementById("ico-dl");
+      const icoPause = document.getElementById("ico-pause");
+      const icoDone = document.getElementById("ico-done");
+      const icoFail = document.getElementById("ico-fail");
+      const wPager = document.getElementById("w-pager");
+      const wName = document.getElementById("w-name");
+      const wPct = document.getElementById("w-pct");
+      const wTrack = document.getElementById("w-track");
+      const wFill = document.getElementById("w-fill");
+      const wSpeed = document.getElementById("w-speed");
+      const wEta = document.getElementById("w-eta");
+
+      const btnPause = document.getElementById("btn-pause");
+      const btnResume = document.getElementById("btn-resume");
+      const btnCancel = document.getElementById("btn-cancel");
+      const btnOpenFile = document.getElementById("btn-open-file");
+      const btnOpenFolder = document.getElementById("btn-open-folder");
+      const btnDismiss = document.getElementById("btn-dismiss");
+
+      let items = [];
+      let focusedId = null;
+      let renderedId = null;
+      let isShown = false;
+      let showRaf1 = 0;
+      let showRaf2 = 0;
+      let suppressPillClickUntil = 0;
+      let wheelAccum = 0;
+      let wheelResetTimer = 0;
+      let lastWheelAt = 0;
+      let activeSwapAnims = [];
+      let maxAllowedWidth = 440;
+      let currentHwndW = 312;
+      let currentPillW = 302;
+      let shrinkTimer = 0;
+
+      const measureCanvas = document.createElement("canvas");
+      const measureCtx = measureCanvas.getContext("2d");
+      if (measureCtx) {
+        measureCtx.font = '600 11.5px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
+      }
+      function measureFilenamePx(text) {
+        if (!measureCtx) return (text || "").length * 6.8;
+        return Math.ceil(measureCtx.measureText(text || "QDM").width);
+      }
+
+      function computeDesiredHwndWidth(nameTxt, mode, showPager) {
+        const MIN_W = 264;
+        const maxW = Math.max(MIN_W, Math.floor(maxAllowedWidth || 440));
+        // Exact horizontal chrome budget:
+        // stage(10) + pill padding(14) + border(2) + badge(24) + gaps(14)
+        // + speedCol(58) + rightGap(4) + pct(34) + filename breathing room(10) = 170
+        let fixed = 170;
+        if (showPager) fixed += 34;
+        if (mode === "done") fixed += 78;       // 3 buttons: open file, open folder, dismiss
+        else if (mode === "paused") fixed += 51; // 2 buttons: resume, cancel
+        else fixed += 24;                        // 1 button: pause or dismiss
+        const desired = fixed + measureFilenamePx(nameTxt);
+        return Math.max(MIN_W, Math.min(maxW, Math.ceil(desired)));
+      }
+
+      function syncDynamicWidth(nameTxt, mode, showPager, immediate) {
+        const desiredHwnd = computeDesiredHwndWidth(nameTxt, mode, showPager);
+        const desiredPill = desiredHwnd - 10;
+
+        if (immediate) {
+          clearTimeout(shrinkTimer);
+          if (Math.abs(desiredHwnd - currentHwndW) >= 1) {
+            currentHwndW = desiredHwnd;
+            send("resize_widget", { width: desiredHwnd });
+          }
+          if (currentPillW !== desiredPill) {
+            currentPillW = desiredPill;
+            pill.style.transition = "none";
+            pill.style.setProperty("--pill-w", `${desiredPill}px`);
+            void pill.offsetWidth;
+            pill.style.transition = "";
+          }
+          return;
+        }
+
+        if (Math.abs(desiredHwnd - currentHwndW) < 2 && Math.abs(desiredPill - currentPillW) < 2) {
+          return;
+        }
+
+        clearTimeout(shrinkTimer);
+        if (desiredHwnd > currentHwndW) {
+          // Expanding: grow transparent HWND immediately (anchored right), then smoothly glide pill wider
+          currentHwndW = desiredHwnd;
+          send("resize_widget", { width: desiredHwnd });
+          currentPillW = desiredPill;
+          pill.style.setProperty("--pill-w", `${desiredPill}px`);
+        } else {
+          // Shrinking: smoothly glide pill narrower first, then shrink HWND once transition ends
+          currentPillW = desiredPill;
+          pill.style.setProperty("--pill-w", `${desiredPill}px`);
+          shrinkTimer = setTimeout(() => {
+            if (currentHwndW !== desiredHwnd) {
+              currentHwndW = desiredHwnd;
+              send("resize_widget", { width: desiredHwnd });
+            }
+          }, 230);
+        }
+      }
+
+      const cache = {
+        theme: "",
+        dock: "",
+        mode: "",
+        pager: "",
+        pagerVisible: false,
+        name: "",
+        pct: "",
+        indet: false,
+        scale: -1,
+        speed: "",
+        eta: "",
+      };
+
+      function send(cmd, extra = {}) {
+        window.ipc.postMessage(JSON.stringify({ cmd, ...extra }));
+      }
+
+      function currentIndex() {
+        if (!items.length) return -1;
+        if (focusedId !== null) {
+          const i = items.findIndex((x) => x.id === focusedId);
+          if (i >= 0) return i;
+        }
+        focusedId = items[0].id;
+        return 0;
+      }
+
+      function currentItem() {
+        const i = currentIndex();
+        return i >= 0 ? items[i] : null;
+      }
+
+      function triggerSwapAnim(dir) {
+        for (const a of activeSwapAnims) {
+          try { a.cancel(); } catch {}
+        }
+        activeSwapAnims = [];
+        const dy = dir > 0 ? 10 : -10;
+        const opts = { duration: 260, easing: "cubic-bezier(0.22, 1.32, 0.36, 1)" };
+        const kf = [
+          { opacity: 0.2, transform: `translate3d(0, ${dy}px, 0)` },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" },
+        ];
+        activeSwapAnims.push(mid.animate(kf, opts), speedCol.animate(kf, opts));
+      }
+
+      function cycleItem(dir) {
+        if (items.length <= 1) return;
+        const idx = currentIndex();
+        const nextIdx = (idx + dir + items.length) % items.length;
+        focusedId = items[nextIdx].id;
+        triggerSwapAnim(dir);
+        renderCurrent(true);
+      }
+
+      function setFillScale(scale, instant) {
+        const clamped = Math.min(1, Math.max(0, scale));
+        if (!instant && Math.abs(clamped - cache.scale) < 0.0005) return;
+        cache.scale = clamped;
+        if (instant) {
+          wFill.style.transition = "none";
+          wFill.style.transform = `scaleX(${clamped.toFixed(4)})`;
+          void wFill.offsetWidth;
+          wFill.style.transition = "";
+        } else {
+          wFill.style.transform = `scaleX(${clamped.toFixed(4)})`;
+        }
+      }
+
+      function renderCurrent(forceInstantBar = false) {
+        const idx = currentIndex();
+        if (idx < 0) return;
+        const job = items[idx];
+        const jobChanged = renderedId !== job.id;
+        renderedId = job.id;
+
+        const st = job.status;
+        const mode =
+          st === "downloading" || st === "probing" || st === "queued"
+            ? "active"
+            : st === "paused"
+            ? "paused"
+            : st === "completed"
+            ? "done"
+            : "failed";
+
+        if (cache.mode !== mode) {
+          cache.mode = mode;
+          pill.classList.toggle("state-active", mode === "active");
+          pill.classList.toggle("state-paused", mode === "paused");
+          pill.classList.toggle("state-done", mode === "done");
+          pill.classList.toggle("state-failed", mode === "failed");
+
+          icoDl.classList.toggle("hidden", mode !== "active");
+          icoPause.classList.toggle("hidden", mode !== "paused");
+          icoDone.classList.toggle("hidden", mode !== "done");
+          icoFail.classList.toggle("hidden", mode !== "failed");
+
+          btnPause.classList.toggle("hidden", mode !== "active");
+          btnResume.classList.toggle("hidden", mode !== "paused");
+          btnCancel.classList.toggle("hidden", mode !== "paused");
+          btnOpenFile.classList.toggle("hidden", mode !== "done");
+          btnOpenFolder.classList.toggle("hidden", mode !== "done");
+          btnDismiss.classList.toggle("hidden", mode !== "done" && mode !== "failed");
+        }
+
+        const showPager = items.length > 1;
+        if (cache.pagerVisible !== showPager) {
+          cache.pagerVisible = showPager;
+          wPager.classList.toggle("hidden", !showPager);
+        }
+        if (showPager) {
+          const pTxt = `${idx + 1}/${items.length}`;
+          if (cache.pager !== pTxt) {
+            cache.pager = pTxt;
+            wPager.textContent = pTxt;
+          }
+        }
+
+        const nameTxt = job.filename || "QDM";
+        if (cache.name !== nameTxt) {
+          cache.name = nameTxt;
+          wName.textContent = nameTxt;
+        }
+
+        const hasTotal = job.total > 0;
+        const pct = mode === "done" ? 100 : hasTotal ? Math.min(100, Math.max(0, job.progress || 0)) : 0;
+
+        let pctTxt = "";
+        let indet = false;
+        let scale = 0;
+        let speedTxt = "";
+        let etaTxt = "";
+
+        if (mode === "active") {
+          pctTxt = hasTotal ? `${Math.round(pct)}%` : "";
+          indet = !hasTotal;
+          scale = hasTotal ? pct / 100 : 0;
+          speedTxt = st === "queued" ? "Queued" : `${human(job.speed_bps)}/s`;
+          etaTxt =
+            st === "queued"
+              ? "Waiting"
+              : job.eta_secs !== null
+              ? etaStr(job.eta_secs)
+              : `${job.active_conns || 0} streams`;
+        } else if (mode === "paused") {
+          pctTxt = hasTotal ? `${Math.round(pct)}%` : "";
+          scale = pct / 100;
+          speedTxt = "Paused";
+          etaTxt = hasTotal ? `${human(job.done)} / ${human(job.total)}` : human(job.done);
+        } else if (mode === "done") {
+          pctTxt = "100%";
+          scale = 1;
+          speedTxt = "Done";
+          etaTxt = human(job.total || job.done);
+        } else {
+          pctTxt = "";
+          scale = 1;
+          speedTxt = "Failed";
+          etaTxt = "Click to view";
+        }
+
+        if (cache.pct !== pctTxt) {
+          cache.pct = pctTxt;
+          wPct.textContent = pctTxt;
+        }
+        if (cache.indet !== indet) {
+          cache.indet = indet;
+          wTrack.classList.toggle("indet", indet);
+        }
+        setFillScale(scale, forceInstantBar || jobChanged || !isShown);
+
+        if (cache.speed !== speedTxt) {
+          cache.speed = speedTxt;
+          wSpeed.textContent = speedTxt;
+        }
+        if (cache.eta !== etaTxt) {
+          cache.eta = etaTxt;
+          wEta.textContent = etaTxt;
+        }
+
+        syncDynamicWidth(nameTxt, mode, showPager, !isShown);
+      }
+
+      // Rock-solid pointer-captured button handler:
+      // - 100% first-click reliable even on unfocused taskbar windows
+      // - 6px release forgiveness so slight cursor drift never drops the click
+      // - Never bubbles into pill's open_main action
+      function bindControl(btn, handler) {
+        let activePointer = null;
+
+        btn.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          suppressPillClickUntil = performance.now() + 450;
+          activePointer = e.pointerId;
+          btn.classList.add("is-pressed");
+          try { btn.setPointerCapture(e.pointerId); } catch {}
+        });
+
+        btn.addEventListener("pointerup", (e) => {
+          if (activePointer !== e.pointerId) return;
+          e.stopPropagation();
+          activePointer = null;
+          btn.classList.remove("is-pressed");
+          try { btn.releasePointerCapture(e.pointerId); } catch {}
+          const r = btn.getBoundingClientRect();
+          const slop = 6;
+          if (
+            e.clientX >= r.left - slop &&
+            e.clientX <= r.right + slop &&
+            e.clientY >= r.top - slop &&
+            e.clientY <= r.bottom + slop
+          ) {
+            handler();
+          }
+        });
+
+        btn.addEventListener("pointercancel", () => {
+          activePointer = null;
+          btn.classList.remove("is-pressed");
+        });
+
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          // Keyboard activation (detail === 0)
+          if (e.detail === 0) handler();
+        });
+      }
+
+      // Hover state tracks full viewport so edge padding never resets auto-hide timer
+      let isHovering = false;
+      function setHover(v) {
+        if (isHovering === v) return;
+        isHovering = v;
+        send("hover", { hovering: v });
+      }
+      document.documentElement.addEventListener("pointerenter", () => setHover(true));
+      document.documentElement.addEventListener("pointerleave", () => setHover(false));
+
+      // Full-window wheel scroll with mouse-notch immediate trigger + trackpad accumulation
+      window.addEventListener("wheel", (e) => {
+        if (items.length <= 1) return;
+        e.preventDefault();
+
+        let dx = e.deltaX;
+        let dy = e.deltaY;
+        if (e.deltaMode === 1) { dx *= 32; dy *= 32; }
+        else if (e.deltaMode === 2) { dx *= 120; dy *= 120; }
+
+        const primary = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+        if (primary === 0) return;
+
+        wheelAccum += primary;
+        clearTimeout(wheelResetTimer);
+        wheelResetTimer = setTimeout(() => { wheelAccum = 0; }, 160);
+
+        const now = performance.now();
+        if (Math.abs(wheelAccum) < 24) return;
+        if (now - lastWheelAt < 55) return;
+
+        const dir = wheelAccum > 0 ? 1 : -1;
+        wheelAccum = 0;
+        lastWheelAt = now;
+        cycleItem(dir);
+      }, { passive: false });
+
+      pill.addEventListener("click", (e) => {
+        if (performance.now() < suppressPillClickUntil) return;
+        if (e.target.closest(".mini-btn, .pager")) return;
+        send("open_main");
+      });
+
+      bindControl(wPager, () => cycleItem(1));
+
+      bindControl(btnPause, () => {
+        const j = currentItem();
+        if (j) send("pause_job", { id: j.id });
+      });
+
+      bindControl(btnResume, () => {
+        const j = currentItem();
+        if (j) send("resume_job", { id: j.id });
+      });
+
+      bindControl(btnCancel, () => {
+        const j = currentItem();
+        if (j) send("cancel_job", { id: j.id });
+      });
+
+      bindControl(btnOpenFile, () => {
+        const j = currentItem();
+        if (j) send("open_file", { id: j.id });
+      });
+
+      bindControl(btnOpenFolder, () => {
+        const j = currentItem();
+        if (j) send("reveal_file", { id: j.id });
+      });
+
+      bindControl(btnDismiss, () => {
+        const j = currentItem();
+        if (j) send("dismiss_job", { id: j.id });
+      });
+
+      window.__qdmWidget = (data) => {
+        const nextTheme = data.theme === "light" ? "light" : "dark";
+        if (cache.theme !== nextTheme) {
+          cache.theme = nextTheme;
+          document.documentElement.setAttribute("data-theme", nextTheme);
+        }
+
+        const nextDock = data.dock === "left" ? "left" : "right";
+        if (cache.dock !== nextDock) {
+          cache.dock = nextDock;
+          document.documentElement.setAttribute("data-dock", nextDock);
+        }
+
+        if (typeof data.max_width === "number" && data.max_width >= 264) {
+          maxAllowedWidth = data.max_width;
+        }
+
+        if (!data.visible || !data.items || !data.items.length) {
+          clearTimeout(shrinkTimer);
+          cancelAnimationFrame(showRaf1);
+          cancelAnimationFrame(showRaf2);
+          if (isShown) {
+            isShown = false;
+            pill.classList.remove("show");
+            pill.classList.add("leaving");
+          }
+          items = [];
+          focusedId = null;
+          renderedId = null;
+          return;
+        }
+
+        items = data.items;
+        renderCurrent(false);
+
+        if (!isShown) {
+          isShown = true;
+          cancelAnimationFrame(showRaf1);
+          cancelAnimationFrame(showRaf2);
+          pill.classList.remove("leaving", "show");
+          // Double-rAF ensures the hidden initial state paints before animating in
+          showRaf1 = requestAnimationFrame(() => {
+            showRaf2 = requestAnimationFrame(() => {
+              if (isShown) pill.classList.add("show");
+            });
+          });
+        }
+      };
+    })();
+  </script>
+</body>
+</html>

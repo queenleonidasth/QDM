@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QDM — Queen Download Manager</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="v-shell">
+    <!-- Sovereign Noir Custom Title Bar (draggable) -->
+    <header class="topbar" id="titlebar">
+      <div class="brand" title="QDM — Queen Download Manager">
+        <div class="brand-crown" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <path d="M3.5 16.5L5.2 7.5L9.4 11.4L12 5.5L14.6 11.4L18.8 7.5L20.5 16.5H3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+            <line x1="5" y1="19.5" x2="19" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-lockup">
+          <span class="brand-name">QDM</span>
+          <span class="brand-sub">QUEEN DOWNLOAD MANAGER</span>
+        </div>
+      </div>
+
+      <div class="win-controls" data-nodrag="1">
+        <button type="button" class="win-btn" id="win-min" title="Minimize" aria-label="Minimize">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="2" y1="6" x2="10" y2="6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="win-btn" id="win-max" title="Maximize" aria-label="Maximize">
+          <svg width="10" height="10" viewBox="0 0 12 12" fill="none"><rect x="2" y="2" width="8" height="8" rx="1.2" stroke="currentColor" stroke-width="1.25"/></svg>
+        </button>
+        <button type="button" class="win-btn win-close" id="win-close" title="Close" aria-label="Close">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><line x1="2.5" y1="2.5" x2="9.5" y2="9.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><line x1="9.5" y1="2.5" x2="2.5" y2="9.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Action Toolbar -->
+    <section class="action-toolbar">
+      <button type="button" class="btn-gold-cta" id="btn-toggle-add" title="New Download (Ctrl+N)" aria-expanded="false">
+        <svg class="cta-plus" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New Download</span>
+      </button>
+      <button type="button" class="btn-ctrl" id="btn-pause-all" title="Pause All" aria-label="Pause All">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg>
+      </button>
+      <button type="button" class="btn-ctrl" id="btn-resume-all" title="Resume All" aria-label="Resume All">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><polygon points="7 5 19 12 7 19 7 5"/></svg>
+      </button>
+    </section>
+
+    <!-- Collapsible New Download Composer Drawer -->
+    <section class="drawer-host" id="drawer-host">
+      <div class="collapse-drawer" id="add-drawer" aria-hidden="true">
+        <div class="collapse-inner">
+          <form class="composer-card" id="form-new">
+            <div class="composer-head">
+              <span class="composer-title">NEW DOWNLOAD</span>
+              <button type="button" class="link-btn" id="btn-probe">Inspect URL</button>
+            </div>
+
+            <textarea id="new-url" rows="2" placeholder="Paste one or multiple URLs (http, https, ftp)..." spellcheck="false" required></textarea>
+            <div class="probe-strip hidden" id="probe-strip"></div>
+
+            <div class="composer-row">
+              <div class="segmented segmented-compact" id="conn-segment" title="Connections per file">
+                <button type="button" data-conns="4">4×</button>
+                <button type="button" data-conns="8">8×</button>
+                <button type="button" data-conns="16" class="active">16×</button>
+                <button type="button" data-conns="32">32×</button>
+              </div>
+              <button type="button" class="dir-chip" id="btn-browse-new" title="Choose save folder">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span id="new-dir-label">Downloads\QDM</span>
+              </button>
+              <input id="new-dir" type="hidden" />
+            </div>
+
+            <details class="advanced-box" id="new-advanced">
+              <summary>More options (filename, headers, proxy)</summary>
+              <div class="advanced-inner">
+                <div class="field">
+                  <label for="new-filename">Custom filename</label>
+                  <input id="new-filename" type="text" placeholder="Auto-detect from server" spellcheck="false" />
+                </div>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="new-referer">Referer</label>
+                    <input id="new-referer" type="text" placeholder="Optional" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="new-proxy">Proxy</label>
+                    <input id="new-proxy" type="text" placeholder="System default" spellcheck="false" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="new-cookie">Cookie</label>
+                  <input id="new-cookie" type="text" placeholder="session=..." spellcheck="false" />
+                </div>
+                <div class="field">
+                  <label for="new-ua">User-Agent</label>
+                  <input id="new-ua" type="text" placeholder="Default browser UA" spellcheck="false" />
+                </div>
+                <div class="check-row">
+                  <label class="set-row clickable-row">
+                    <span class="sub-lbl">Add in paused state</span>
+                    <span class="switch-wrap"><input type="checkbox" id="new-paused" /><span class="switch-track"></span></span>
+                  </label>
+                  <label class="set-row clickable-row">
+                    <span class="sub-lbl">Allow invalid TLS certificates</span>
+                    <span class="switch-wrap"><input type="checkbox" id="new-insecure" /><span class="switch-track"></span></span>
+                  </label>
+                </div>
+              </div>
+            </details>
+
+            <div class="composer-foot">
+              <button type="button" class="btn-secondary btn-sm" id="btn-cancel-add">Cancel</button>
+              <button type="submit" class="btn-gold-sm">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Download</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Compact Live Transfer Hero Card (auto-shows ONLY while transferring!) -->
+    <section class="hero-section">
+      <div class="collapse-drawer hero-drawer" id="hero-collapse" aria-hidden="true">
+        <div class="collapse-inner">
+          <div class="hero-card" id="hero-card">
+            <div class="hero-top-row">
+              <div class="hero-left-col">
+                <div class="hero-label">
+                  <span class="hero-dot" id="hero-dot"></span>
+                  <span>LIVE TRANSFER</span>
+                </div>
+                <div class="hero-speed-row">
+                  <span class="hero-speed-num tabular" id="global-speed-num">0.0</span>
+                  <span class="hero-speed-unit" id="global-speed-unit">MB/s</span>
+                </div>
+              </div>
+              <div class="hero-right-col">
+                <span class="hero-pill tabular" id="hero-conns-pill">0 STREAMS</span>
+                <span class="hero-peak tabular" id="global-peak">PEAK 0.0 MB/s</span>
+              </div>
+            </div>
+
+            <div class="hero-chart" id="global-sparkline" aria-label="60-second download speed history"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Downloads Heading & Filter Tabs -->
+    <section class="list-header">
+      <div class="list-title-row">
+        <h1 class="section-heading">Downloads</h1>
+        <div class="list-right-tools">
+          <span class="file-count tabular" id="total-files-label">00 FILES</span>
+          <button type="button" class="ghost-ico-btn" id="btn-toggle-search" title="Search &amp; Filter (Ctrl+F)" aria-expanded="false">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><line x1="20" y1="20" x2="16.4" y2="16.4"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Collapsible Search Bar (hidden by default to preserve clean Sovereign Noir silhouette) -->
+      <div class="collapse-drawer" id="search-drawer" aria-hidden="true">
+        <div class="collapse-inner">
+          <div class="search-row">
+            <div class="search-wrap">
+              <svg class="search-ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="search-input" type="text" placeholder="Filter by filename or host..." autocomplete="off" spellcheck="false" />
+              <button type="button" class="search-clear hidden" id="search-clear" title="Clear">&times;</button>
+            </div>
+            <select id="category-select" class="cat-select" title="Filter by file type">
+              <option value="">All types</option>
+              <option value="programs">Programs</option>
+              <option value="archives">Archives</option>
+              <option value="video">Video</option>
+              <option value="audio">Audio</option>
+              <option value="documents">Docs</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-tabs" id="status-tabs" role="tablist">
+        <div class="filter-pill-bg" id="filter-pill-bg"></div>
+        <button type="button" class="ftab active" data-filter="all" role="tab" aria-selected="true">All <span class="ftab-cnt tabular" id="cnt-all">0</span></button>
+        <button type="button" class="ftab" data-filter="active" role="tab" aria-selected="false">Active <span class="ftab-cnt tabular" id="cnt-active">0</span></button>
+        <button type="button" class="ftab" data-filter="paused" role="tab" aria-selected="false">Paused <span class="ftab-cnt tabular" id="cnt-paused">0</span></button>
+        <button type="button" class="ftab" data-filter="completed" role="tab" aria-selected="false">Completed <span class="ftab-cnt tabular" id="cnt-completed">0</span></button>
+        <button type="button" class="ftab ftab-failed hidden" id="tab-failed" data-filter="failed" role="tab" aria-selected="false">Failed <span class="ftab-cnt tabular" id="cnt-failed">0</span></button>
+      </div>
+    </section>
+
+    <!-- Scrollable Transfer List -->
+    <main class="feed-wrap">
+      <div class="feed-list" id="download-list"></div>
+
+      <div class="empty-state hidden" id="empty-state">
+        <div class="empty-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <h2 id="empty-title">No downloads yet</h2>
+        <p id="empty-sub">Click <strong>New Download</strong>, press <kbd class="kbd">Ctrl V</kbd> to paste a link, or drop URLs here.</p>
+        <div class="empty-btns">
+          <button type="button" class="btn-secondary btn-sm hidden" id="empty-show-all">Show all</button>
+          <button type="button" class="btn-secondary btn-sm" id="empty-chrome-btn">Browser Extension</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Status Footer -->
+    <footer class="footer-bar">
+      <button type="button" class="footer-engine" id="btn-chrome-connect" title="Engine status &amp; Browser Extension bridge">
+        <span class="engine-dot" id="engine-dot"></span>
+        <span id="engine-status-text">Engine ready</span>
+      </button>
+
+      <div class="footer-mid">
+        <span class="footer-sep" aria-hidden="true"></span>
+        <span class="footer-active tabular" id="footer-active-text">Idle</span>
+      </div>
+
+      <button type="button" class="footer-gear" id="btn-settings" title="Settings (Ctrl+,)" aria-label="Settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Slide-Up Transfer Details Sheet -->
+  <div class="sheet-backdrop" id="detail-sheet" aria-hidden="true">
+    <div class="sheet">
+      <div class="sheet-handle-row">
+        <span class="sheet-title">Transfer Details</span>
+        <button type="button" class="icon-btn" id="detail-close" title="Close (Esc)" aria-label="Close">&times;</button>
+      </div>
+      <div class="sheet-body" id="detail-body"></div>
+    </div>
+  </div>
+
+  <!-- Drop Overlay -->
+  <div class="drop-overlay" id="drop-overlay" aria-hidden="true">
+    <div class="drop-card">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <div>Drop URL to download</div>
+    </div>
+  </div>
+
+  <!-- Chrome Extension Connect Modal -->
+  <div class="modal-backdrop" id="modal-chrome" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-chrome-title">
+      <div class="modal-head">
+        <h3 id="modal-chrome-title">Browser Integration</h3>
+        <button type="button" class="icon-btn modal-close" data-close="modal-chrome" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="chrome-status-banner" id="chrome-banner">
+          <span class="chrome-dot" id="chrome-banner-dot"></span>
+          <div class="chrome-banner-text">
+            <strong id="chrome-banner-title">Waiting for extension</strong>
+            <span id="chrome-banner-sub">Works with Chrome, Dia, Edge, Brave &amp; Arc via local bridge</span>
+          </div>
+        </div>
+
+        <button type="button" class="btn-gold-sm btn-full" id="btn-launch-chrome-setup">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          <span>Open Extensions Page + Extension Folder</span>
+        </button>
+
+        <ol class="setup-steps">
+          <li><strong>Enable Developer mode</strong> (top-right toggle on Extensions page).</li>
+          <li><strong>Drag &amp; drop</strong> the opened <code>extension</code> folder onto that page — or click <em>Load unpacked</em>.</li>
+          <li><strong>Done.</strong> Click the QDM icon in your browser toolbar — it connects automatically.</li>
+        </ol>
+
+        <div class="field">
+          <label>Extension folder path</label>
+          <div class="input-group">
+            <input id="chrome-ext-path" type="text" readonly class="mono" />
+            <button type="button" class="btn-secondary btn-sm" id="btn-copy-chrome-path">Copy</button>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn-secondary btn-sm" id="btn-open-chrome-folder">Open Folder Only</button>
+          <button type="button" class="btn-gold-sm" data-close="modal-chrome">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal (3-Tab Sovereign Noir) -->
+  <div class="modal-backdrop" id="modal-settings" aria-hidden="true">
+    <div class="modal modal-settings" role="dialog" aria-modal="true" aria-labelledby="modal-settings-title">
+      <div class="modal-head">
+        <h3 id="modal-settings-title">Settings</h3>
+        <button type="button" class="icon-btn modal-close" data-close="modal-settings" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="settings-tabs-wrap">
+        <div class="settings-tabs" id="settings-tabs">
+          <div class="stab-slider" id="settings-slider"></div>
+          <button type="button" class="stab active" data-stab="general" data-idx="0">General</button>
+          <button type="button" class="stab" data-stab="speed" data-idx="1">Speed &amp; Queue</button>
+          <button type="button" class="stab" data-stab="network" data-idx="2">Network</button>
+        </div>
+      </div>
+
+      <form id="form-settings" class="modal-form">
+        <div class="modal-body settings-body">
+          <!-- TAB 1: GENERAL -->
+          <div class="stab-pane active" id="stab-general">
+            <div class="set-card">
+              <div class="field">
+                <label for="set-dir">Save downloads to</label>
+                <div class="input-group">
+                  <input id="set-dir" type="text" spellcheck="false" />
+                  <button type="button" class="btn-secondary btn-sm" id="btn-browse-set">Browse</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="set-card">
+              <div class="set-row">
+                <div class="set-copy">
+                  <strong>Appearance</strong>
+                  <span>Sovereign Noir dark or warm ivory light</span>
+                </div>
+                <div class="segmented segmented-sm" id="theme-segment">
+                  <button type="button" data-theme-val="dark" class="active">Noir</button>
+                  <button type="button" data-theme-val="light">Ivory</button>
+                </div>
+              </div>
+
+              <div class="set-divider"></div>
+
+              <label class="set-row clickable-row">
+                <div class="set-copy">
+                  <strong>Minimize to system tray</strong>
+                  <span>Keep QDM running in background when closed</span>
+                </div>
+                <span class="switch-wrap">
+                  <input type="checkbox" id="set-tray" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="set-divider"></div>
+
+              <label class="set-row clickable-row">
+                <div class="set-copy">
+                  <strong>Taskbar download widget</strong>
+                  <span>Show live progress pill in taskbar on new downloads</span>
+                </div>
+                <span class="switch-wrap">
+                  <input type="checkbox" id="set-widget" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="set-divider"></div>
+
+              <label class="set-row clickable-row">
+                <div class="set-copy">
+                  <strong>Launch at Windows startup</strong>
+                  <span>Start QDM automatically when you sign in</span>
+                </div>
+                <span class="switch-wrap">
+                  <input type="checkbox" id="set-startup" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+
+              <div class="set-sub" id="set-startup-sub">
+                <div class="set-sub-inner">
+                  <label class="set-row clickable-row">
+                    <div class="set-copy">
+                      <strong>Start minimized</strong>
+                      <span>Run silently in the tray, ready to catch downloads</span>
+                    </div>
+                    <span class="switch-wrap">
+                      <input type="checkbox" id="set-startup-min" />
+                      <span class="switch-track"></span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="set-card">
+              <div class="set-row">
+                <div class="set-copy">
+                  <strong>Browser Extension</strong>
+                  <span id="set-ext-sub">Auto-catch downloads from Chrome, Dia &amp; Edge</span>
+                </div>
+                <button type="button" class="btn-secondary btn-sm" id="btn-set-chrome">Setup</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: SPEED & QUEUE -->
+          <div class="stab-pane hidden" id="stab-speed">
+            <div class="set-card">
+              <div class="field">
+                <div class="field-row">
+                  <label>Connections per file</label>
+                  <span class="hint tabular" id="set-conns-hint">16 streams</span>
+                </div>
+                <div class="segmented" id="set-conns-seg">
+                  <button type="button" data-val="4">4</button>
+                  <button type="button" data-val="8">8</button>
+                  <button type="button" data-val="16">16</button>
+                  <button type="button" data-val="32">32</button>
+                </div>
+                <div class="field-note">8–16 is optimal for 1 Gbps; 32 helps high-latency servers.</div>
+              </div>
+
+              <div class="set-divider"></div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label>Simultaneous downloads</label>
+                  <span class="hint tabular" id="set-conc-hint">3 at once</span>
+                </div>
+                <div class="segmented" id="set-conc-seg">
+                  <button type="button" data-val="1">1</button>
+                  <button type="button" data-val="2">2</button>
+                  <button type="button" data-val="3">3</button>
+                  <button type="button" data-val="5">5</button>
+                  <button type="button" data-val="8">8</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="set-card">
+              <div class="field">
+                <label>Segmentation strategy</label>
+                <div class="segmented" id="set-chunk-seg">
+                  <button type="button" data-val="0">Dynamic</button>
+                  <button type="button" data-val="4194304">4 MiB</button>
+                  <button type="button" data-val="8388608">8 MiB</button>
+                  <button type="button" data-val="16777216">16 MiB</button>
+                </div>
+                <div class="field-note">Dynamic uses continuous streams with live work-stealing.</div>
+              </div>
+            </div>
+
+            <details class="advanced-box">
+              <summary>Stability &amp; retries (advanced)</summary>
+              <div class="advanced-inner">
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="set-timeout">Read timeout (sec)</label>
+                    <input id="set-timeout" type="number" min="5" max="300" />
+                  </div>
+                  <div class="field">
+                    <label for="set-retries">Retries per segment</label>
+                    <input id="set-retries" type="number" min="1" max="30" />
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- TAB 3: NETWORK -->
+          <div class="stab-pane hidden" id="stab-network">
+            <div class="set-card">
+              <div class="field">
+                <label>Proxy mode</label>
+                <div class="segmented" id="set-proxy-mode">
+                  <button type="button" data-mode="system" class="active">System Proxy</button>
+                  <button type="button" data-mode="custom">Custom Proxy</button>
+                </div>
+              </div>
+
+              <div id="custom-proxy-fields" class="hidden" style="display:flex;flex-direction:column;gap:9px;margin-top:4px">
+                <div class="field">
+                  <label for="set-proxy">Proxy URL</label>
+                  <input id="set-proxy" type="text" placeholder="http://127.0.0.1:8080 or socks5://..." spellcheck="false" />
+                </div>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="set-proxy-user">Username</label>
+                    <input id="set-proxy-user" type="text" placeholder="Optional" spellcheck="false" />
+                  </div>
+                  <div class="field">
+                    <label for="set-proxy-pass">Password</label>
+                    <input id="set-proxy-pass" type="password" placeholder="Optional" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="set-card">
+              <div class="field">
+                <label for="set-ua">Custom User-Agent <span class="hint">(optional)</span></label>
+                <input id="set-ua" type="text" placeholder="Default browser User-Agent" spellcheck="false" />
+              </div>
+
+              <div class="set-divider"></div>
+
+              <label class="set-row clickable-row">
+                <div class="set-copy">
+                  <strong>Allow invalid TLS certificates</strong>
+                  <span>Skip SSL checks for self-signed servers</span>
+                </div>
+                <span class="switch-wrap">
+                  <input type="checkbox" id="set-insecure" />
+                  <span class="switch-track"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-foot modal-foot-sticky">
+          <button type="button" class="link-btn" id="btn-reset-settings">Reset defaults</button>
+          <div style="display:flex;gap:7px">
+            <button type="button" class="btn-secondary btn-sm" data-close="modal-settings">Cancel</button>
+            <button type="submit" class="btn-gold-sm">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Context Menu -->
+  <div class="ctx-menu" id="ctx-menu" aria-hidden="true"></div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
